@@ -67,6 +67,21 @@ forged claim   accepted: False
 
 The forged packet re-hashes a tampered artifact, so naive integrity passes and the HMAC signature fails, because the attacker has no key. The full guide (CLI reference, MCP tools for agents, spec-bound proofs, merge gate, swarm verdict board, configuration) is in [`docs/USAGE.md`](docs/USAGE.md).
 
+### Use it from Claude Desktop (MCP)
+
+`rigforge mcp-serve` exposes the verifier as MCP tools. Add this to Claude Desktop's config:
+
+```json
+{
+  "mcpServers": {
+    "rigforge": {
+      "command": "rigforge",
+      "args": ["mcp-serve", "--transport", "stdio"]
+    }
+  }
+}
+```
+
 ## How it works
 
 ```mermaid

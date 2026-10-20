@@ -5,6 +5,8 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [1.1.0] - 2026-10-19
 
+- This commit puts the Claude Desktop `mcpServers` config snippet back in README.md (it had moved to docs/USAGE.md only), so readers see how to run `rigforge mcp-serve` from Claude Desktop.
+
 Polish wave (2026-10-19, same day):
 
 - This commit removes unused imports and unused local variables in
