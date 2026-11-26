@@ -339,35 +339,84 @@ def _jsonrpc_response(*, id: Any, result: Any = None, error: dict | None = None)
     return out
 
 
+MCP2_PROTOCOL_VERSION = "2026-07-28"
+MCP2_META_PROTOCOL_VERSION = "io.modelcontextprotocol/protocolVersion"
+MCP2_META_SERVER_INFO = "io.modelcontextprotocol/serverInfo"
+MCP2_SERVER_INFO = {"name": "rigforge", "version": "2.0.0"}
+
+
 def handle_jsonrpc(message: dict[str, Any]) -> dict[str, Any] | None:
-    """Dispatch one JSON-RPC 2.0 request or consume a notification.
+    """Dispatch one strict MCP 2 (2026-07-28) JSON-RPC 2.0 request.
 
     Supported methods:
-      - ``initialize``        — MCP handshake (returns server info)
-      - ``tools/list``        — return the catalogue
+      - ``server/discover``   — stateless MCP 2 discovery
+      - ``tools/list``        — deterministically sorted tool catalogue
       - ``tools/call``        — invoke a tool by name with ``arguments``
-      - ``ping``              — liveness
+    Legacy ``initialize`` and missing/mismatched ``_meta`` protocolVersion fail
+    closed with JSON-RPC error ``-32022`` (UnsupportedProtocolVersionError).
     Notifications omit ``id`` and produce no response.
     """
     rpc_id = message.get("id")
     method = message.get("method", "")
     params = message.get("params") or {}
+    if not isinstance(params, dict):
+        params = {}
     if "id" not in message:
         return None
 
     if method == "initialize":
         return _jsonrpc_response(
             id=rpc_id,
-            result={
-                "protocolVersion": "2024-11-05",
-                "serverInfo": {"name": "rigforge", "version": "1.0.0"},
-                "capabilities": {"tools": {"listChanged": False}},
+            error={
+                "code": -32022,
+                "message": "Legacy initialize handshake is not supported; use MCP 2 (2026-07-28) server/discover and per-request _meta",
+                "data": {
+                    "supported": [MCP2_PROTOCOL_VERSION],
+                    "requested": str(params.get("protocolVersion") or "initialize"),
+                },
             },
         )
-    if method == "ping":
-        return _jsonrpc_response(id=rpc_id, result={"pong": True})
+    if method == "server/discover":
+        return _jsonrpc_response(
+            id=rpc_id,
+            result={
+                "supportedVersions": [MCP2_PROTOCOL_VERSION],
+                "serverInfo": MCP2_SERVER_INFO,
+                "capabilities": {"tools": {"listChanged": False}},
+                "resultType": "complete",
+                "ttlMs": 300000,
+                "cacheScope": "public",
+                "_meta": {MCP2_META_SERVER_INFO: MCP2_SERVER_INFO},
+            },
+        )
+
+    meta = params.get("_meta") if isinstance(params.get("_meta"), dict) else {}
+    req_ver = meta.get(MCP2_META_PROTOCOL_VERSION)
+    if req_ver != MCP2_PROTOCOL_VERSION:
+        return _jsonrpc_response(
+            id=rpc_id,
+            error={
+                "code": -32022,
+                "message": "Unsupported or missing MCP 2 protocol version",
+                "data": {
+                    "supported": [MCP2_PROTOCOL_VERSION],
+                    "requested": str(req_ver or ""),
+                },
+            },
+        )
+
     if method == "tools/list":
-        return _jsonrpc_response(id=rpc_id, result={"tools": list_tools()})
+        sorted_tools = sorted(list_tools(), key=lambda t: str(t.get("name", "")))
+        return _jsonrpc_response(
+            id=rpc_id,
+            result={
+                "tools": sorted_tools,
+                "resultType": "complete",
+                "ttlMs": 300000,
+                "cacheScope": "public",
+                "_meta": {MCP2_META_SERVER_INFO: MCP2_SERVER_INFO},
+            },
+        )
     if method == "tools/call":
         name = params.get("name")
         args = params.get("arguments") or {}
@@ -396,7 +445,10 @@ def handle_jsonrpc(message: dict[str, Any]) -> dict[str, Any] | None:
                         "type": "text",
                         "text": json.dumps(result, sort_keys=True, default=str),
                     }
-                ]
+                ],
+                "isError": False,
+                "resultType": "complete",
+                "_meta": {MCP2_META_SERVER_INFO: MCP2_SERVER_INFO},
             },
         )
 
