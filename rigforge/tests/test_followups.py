@@ -208,19 +208,47 @@ class TestResume:
 # ── G001 stdio transport ────────────────────────────────────────────────
 
 
+# Pin the client wire format independently of the server implementation.
+MCP_META = {"io.modelcontextprotocol/protocolVersion": "2026-07-28"}
+
+
 class TestStdioTransport:
-    def test_initialize_response(self):
+    def test_discover_response(self):
+        from rigforge.mcp_server import handle_jsonrpc
+
+        resp = handle_jsonrpc({"jsonrpc": "2.0", "id": 1, "method": "server/discover"})
+        assert resp["id"] == 1
+        assert resp["result"]["serverInfo"]["name"] == "rigforge"
+        assert resp["result"]["supportedVersions"] == ["2026-07-28"]
+        assert "tools" in resp["result"]["capabilities"]
+
+    def test_legacy_initialize_rejected(self):
         from rigforge.mcp_server import handle_jsonrpc
 
         resp = handle_jsonrpc({"jsonrpc": "2.0", "id": 1, "method": "initialize"})
         assert resp["id"] == 1
-        assert resp["result"]["serverInfo"]["name"] == "rigforge"
+        assert resp["error"]["code"] == -32022
+
+    @pytest.mark.parametrize("method", ["tools/list", "tools/call"])
+    @pytest.mark.parametrize("version", [None, "2025-06-18"])
+    def test_missing_or_unsupported_version_rejected(self, method, version):
+        from rigforge.mcp_server import handle_jsonrpc
+
+        params = {"name": "gev.contract_list"} if method == "tools/call" else {}
+        if version is not None:
+            params["_meta"] = {"io.modelcontextprotocol/protocolVersion": version}
+        resp = handle_jsonrpc({"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
+        assert resp["error"]["code"] == -32022
+        assert resp["error"]["data"] == {"supported": ["2026-07-28"], "requested": version or ""}
 
     def test_tools_list(self):
         from rigforge.mcp_server import handle_jsonrpc
 
-        resp = handle_jsonrpc({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+        resp = handle_jsonrpc({
+            "jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {"_meta": MCP_META},
+        })
         names = [t["name"] for t in resp["result"]["tools"]]
+        assert names == sorted(names)
         assert "gev.contract_create" in names
         assert "gev.phase_status" in names
 
@@ -263,7 +291,7 @@ class TestStdioTransport:
                 "jsonrpc": "2.0",
                 "id": 3,
                 "method": "tools/call",
-                "params": {"name": tool_name, "arguments": arguments},
+                "params": {"_meta": MCP_META, "name": tool_name, "arguments": arguments},
             }
         )
 
@@ -281,7 +309,7 @@ class TestStdioTransport:
 
         resp = handle_jsonrpc({
             "jsonrpc": "2.0", "id": 4, "method": "tools/call",
-            "params": {"name": "no.such.tool", "arguments": {}},
+            "params": {"_meta": MCP_META, "name": "no.such.tool", "arguments": {}},
         })
         assert resp["error"]["code"] == -32601
 
@@ -289,14 +317,17 @@ class TestStdioTransport:
         from rigforge.mcp_server import serve_stdio
 
         inp = io.StringIO('\n'.join([
-            json.dumps({"jsonrpc": "2.0", "id": "a", "method": "ping"}),
-            json.dumps({"jsonrpc": "2.0", "id": "b", "method": "tools/list"}),
+            json.dumps({"jsonrpc": "2.0", "id": "a", "method": "server/discover"}),
+            json.dumps({
+                "jsonrpc": "2.0", "id": "b", "method": "tools/list", "params": {"_meta": MCP_META},
+            }),
         ]) + "\n")
         out = io.StringIO()
         serve_stdio(inp, out)
         lines = [json.loads(line) for line in out.getvalue().splitlines() if line]
         assert len(lines) == 2
-        assert lines[0]["result"]["pong"] is True
+        assert [line["id"] for line in lines] == ["a", "b"]
+        assert lines[0]["result"]["supportedVersions"] == ["2026-07-28"]
         assert lines[1]["result"]["tools"]
 
     def test_initialized_notification_produces_no_response(self):
@@ -362,9 +393,12 @@ class TestMCPAuth:
 
     def test_rpc_endpoint(self):
         client = self._client(token=None)
-        r = client.post("/mcp/rpc", json={"jsonrpc": "2.0", "id": 1, "method": "ping"})
+        r = client.post("/mcp/rpc", json={
+            "jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {"_meta": MCP_META},
+        })
         assert r.status_code == 200
-        assert r.json()["result"]["pong"] is True
+        assert r.json()["id"] == 1
+        assert r.json()["result"]["tools"]
 
 
 # ── G008 cockpit ────────────────────────────────────────────────────────

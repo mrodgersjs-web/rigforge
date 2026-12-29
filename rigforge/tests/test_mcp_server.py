@@ -62,6 +62,7 @@ class TestSealAndVerify:
                 "id": 1,
                 "method": "tools/call",
                 "params": {
+                    "_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28"},
                     "name": "gev.seal_and_verify",
                     "arguments": {
                         "agent": "cursor",
