@@ -1,6 +1,60 @@
-# rigforge
+[![RigForge interactive demo. Inspect the build](docs/rigforge.gif)](https://mrodgersjs-web.github.io/rigforge/RigForge.html)
 
-> Catches AI coding agents when they say work is done but it is not.
+# RigForge
+
+**Would you ship it?** · The build that passed the wrong check
+
+RigForge checks the signed record behind an AI coding agent’s claim that a build is ready. Swap one file after sign-off. Can you catch it?
+
+**[Inspect the build in 3D →](https://mrodgersjs-web.github.io/rigforge/RigForge.html)** · [Run the demo](#run-the-demo) · [Read the source](rigforge/demo.py) · [Meet Mike](https://github.com/mrodgersjs-web)
+
+## Investigate with the RIG Ultra bots
+
+<p align="center">
+<a href="https://mrodgersjs-web.github.io/rigforge/RigForge.html#ada"><img src="docs/bot-ada.png" width="32%" alt="Ada Chen · Inspect the record" /></a>
+<a href="https://mrodgersjs-web.github.io/rigforge/RigForge.html#forge"><img src="docs/bot-forge.png" width="32%" alt="Forge Callahan · Trace the file swap" /></a>
+<a href="https://mrodgersjs-web.github.io/rigforge/RigForge.html#qa"><img src="docs/bot-qa.png" width="32%" alt="Sentinel Ward · Check the signature" /></a>
+</p>
+
+## Would you ship it?
+
+A coding agent reports `BUILD COMPLETE`. Someone replaces `app.bin`, updates the file entry and recalculates the record’s hash. The original signature stays in place. **Which result do you expect?** Open your prediction.
+
+<details>
+<summary>Both checks fail</summary>
+
+Only the signature check fails. The new hash matches the edited record, so the integrity check passes. It compares the record with a value the editor could also change.
+
+</details>
+
+<details>
+<summary>The hash passes and the signature fails</summary>
+
+That’s the result. Hold the release. The original HMAC signature covers the earlier record. An editor without the signing key can update the hash but can’t produce a valid signature for the new record.
+
+</details>
+
+<details>
+<summary>Both checks pass because the record still has a signature</summary>
+
+The signature fails here. Even a valid signature would only tell you that someone with the key authenticated the record. To check the test claim, rerun the tests against the exact build in a trusted environment.
+
+</details>
+
+## Run the demo
+
+Use Git, Python 3.10 or later, and Bash or Zsh. The demo uses a temporary directory and a one-time signing key.
+
+```bash
+git clone https://github.com/mrodgersjs-web/rigforge.git
+cd rigforge
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e .
+rigforge demo
+```
+
+Look for `PASS` beside `naive integrity check` and `FAIL` beside `hmac signature check`. The demo exits with status `0` because it caught the change.
 
 ![rigforge demo: a forged "BUILD COMPLETE" is caught by the HMAC signature check](docs/rigforge-demo.gif)
 
