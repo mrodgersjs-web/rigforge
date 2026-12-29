@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://mrodgersjs-web.github.io/rigforge/sitemap.xml
